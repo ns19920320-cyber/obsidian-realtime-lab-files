@@ -11,13 +11,92 @@ import {BlobStore} from '../src/v3/blob-store.mjs';
 import {BlobTransfer} from '../src/v3/blob-client.mjs';
 import {createVaultServerV3} from '../src/v3/server.mjs';
 import {VaultClientV3} from '../src/v3/client.mjs';
-import {VaultClient} from '../src/vault-client.mjs';
+import {VaultClient,vaultCloseStatus} from '../src/vault-client.mjs';
 import {put,remove,content,validate} from '../src/v3/model.mjs';
 const token='synthetic-v3-only-credential-'.repeat(2);
 const wait=async f=>{for(let i=0;i<300;i++){if(f())return;await new Promise(r=>setTimeout(r,10));}throw Error('Timeout');};
 const source=bytes=>({size:bytes.length,read:async(p,n)=>bytes.subarray(p,p+n)});
 function temp(t){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'lab-v3-'));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));return dir;}
 async function setup(t,options={}){const dir=temp(t);let server=await createVaultServerV3({dir,token,...options});const clients=[];t.after(async()=>{for(const c of clients)await c.close();await server.close();});async function add(opts={}){const c=new VaultClientV3({url:'ws://127.0.0.1:'+server.port,token,WebSocketImpl:WebSocket,...opts});clients.push(c);c.connect();await wait(()=>c.ready);return c;}return {dir,add,get server(){return server;},async restart(){const port=server.port;await server.close();await wait(()=>clients.every(c=>!c.ready));server=await createVaultServerV3({dir,token,port,...options});}};}
+test('a legacy handshake timeout retries and preserves the same document, cache and pending version', async t => {
+ const {DiskBlobCache}=await import('../src/v3/disk-cache.mjs');
+ const fixture=await setup(t);
+ const cache=new DiskBlobCache(path.join(fixture.dir,'handshake-timeout-cache'));
+ let withholdHello=false,persistedPending;
+ let timeoutReported;
+ const timeoutStatus=new Promise(resolve=>{timeoutReported=resolve;});
+ class SlowHelloSocket extends WebSocket {
+  send(data,...args){
+   if(withholdHello&&JSON.parse(data).type==='hello'){withholdHello=false;return;}
+   return super.send(data,...args);
+  }
+ }
+ const client=await fixture.add({
+  WebSocketImpl:SlowHelloSocket,
+  blobCache:cache,
+  onPersist:async state=>{fs.writeFileSync(path.join(fixture.dir,'handshake-client-state'),state);},
+  onPending:async pending=>{persistedPending=structuredClone(pending);},
+  onStatus:status=>{if(status.includes('握手超时'))timeoutReported();},
+ });
+ const pathName='timeout-pending.md';
+ const bytes=new TextEncoder().encode('Synthetic pending version');
+ await client.stageFile(pathName,source(bytes));
+ const saved=structuredClone(persistedPending);
+ const doc=client.doc, outbox=client.localOutbox;
+ withholdHello=true;
+ assert(client.resume());
+ const failedSocket=client.ws;
+ await Promise.race([
+  timeoutStatus,
+  new Promise((_,reject)=>{const timer=setTimeout(()=>reject(Error('Server timeout not reported')),7000);timer.unref();}),
+ ]);
+ assert.equal(client.connectionNotice,'handshake-timeout');
+ assert.equal(client.terminalCloseCode,undefined);
+ assert.notEqual(client.timer,undefined);
+ await client.checkConnection();
+ assert.equal(client.ws,failedSocket,'watchdog honors scheduled retry');
+ await wait(()=>client.ready&&client.ws!==failedSocket);
+ assert.equal(client.doc,doc);
+ assert.equal(client.localOutbox,outbox);
+ assert.equal(client.connectionNotice,undefined);
+ assert.deepEqual(persistedPending,saved);
+ assert.deepEqual(await cache.source(saved.items[0]).read(0,bytes.length),bytes);
+ await client.flushPending();
+ assert.equal(content(fixture.server.doc,pathName).version,saved.items[0].version);
+});
+
+test('only explicit credential rejection stops retries for an authentication close', async t => {
+ const fixture=await setup(t);
+ const client=new VaultClientV3({
+  url:'ws://127.0.0.1:'+fixture.server.port,token:'different-synthetic-credential'.repeat(2),WebSocketImpl:WebSocket,
+ });
+ t.after(()=>client.close());
+ client.connect();
+ await wait(()=>client.terminalCloseCode===4401);
+ const rejectedSocket=client.ws;
+ assert.equal(client.connectionNotice,'credentials');
+ assert.match(client.syncStatus,/服务器拒绝同步令牌/);
+ assert.equal(client.timer,undefined);
+ assert.equal(client.resume(),false);
+ await client.checkConnection();
+ assert.equal(client.ws,rejectedSocket);
+ assert.equal(vaultCloseStatus({code:4401,reason:''}).terminal,false);
+ assert.equal(vaultCloseStatus({code:4401}).terminal,false);
+ assert.equal(vaultCloseStatus({code:4400,reason:'Rejected update'}).terminal,true);
+});
+
+test('the desktop watchdog runs an overdue retry even if the renderer timer is stalled', async t => {
+ const fixture=await setup(t);
+ const client=await fixture.add();
+ const original=client.ws;
+ original.close();
+ await wait(()=>!client.ready&&client.timer!==undefined);
+ clearTimeout(client.timer);
+ client.reconnectAt=Date.now()-1;
+ await client.checkConnection();
+ await wait(()=>client.ready&&client.ws!==original);
+ assert.equal(client.timer,undefined);
+});
 for(const n of [0,1,55,56,63,64,65,32768,32769,1048576])test('incremental SHA-256 matches Node oracle '+n,async()=>{const b=new Uint8Array(n);for(let i=0;i<n;i++)b[i]=(i*17+31)%256;const h=new Sha256();for(let p=0;p<n;p+=131)h.update(b.subarray(p,p+131));assert.equal(h.hex(),createHash('sha256').update(b).digest('hex'));assert.equal(await hashSource(source(b)),createHash('sha256').update(b).digest('hex'));});
 test('blob sidecar resumes fixed chunks across restart, verifies hash and reads on demand',async t=>{const dir=temp(t),b=new Uint8Array(CHUNK_BYTES*2+17).fill(42),hash=await hashSource(source(b));let s=new BlobStore(dir);await s.append(hash,b.length,0,b.subarray(0,CHUNK_BYTES));s=new BlobStore(dir);assert.equal(s.status(hash,b.length).offset,CHUNK_BYTES);await assert.rejects(s.append(hash,b.length,0,b.subarray(0,CHUNK_BYTES)),/offset/);await s.append(hash,b.length,CHUNK_BYTES,b.subarray(CHUNK_BYTES,CHUNK_BYTES*2));await s.append(hash,b.length,CHUNK_BYTES*2,b.subarray(CHUNK_BYTES*2));assert(s.has(hash,b.length));assert.deepEqual(s.read(hash,CHUNK_BYTES*2),Buffer.from(b.subarray(CHUNK_BYTES*2)));assert(!fs.readdirSync(dir).some(f=>f.endsWith('.part')));});
 test('blob sidecar rejects hash mismatch, oversized chunks, quotas and path traversal',async t=>{const s=new BlobStore(temp(t),{maxBytes:10,maxFiles:1}),b=new Uint8Array([1,2,3]),hash=await hashSource(source(b));assert.throws(()=>s.read('../escape',0),/hash/);await assert.rejects(s.append(hash,20,0,new Uint8Array(20)),/quota/);await assert.rejects(s.append('0'.repeat(64),3,0,b),/hash mismatch/);assert(!s.has('0'.repeat(64),3));await s.append(hash,3,0,b);const hash2=await hashSource(source(new Uint8Array([2])));await assert.rejects(s.append(hash2,1,0,new Uint8Array([2])),/quota/);});
@@ -79,7 +158,7 @@ test('cached file preparation retries a temporary network failure without perman
  const {DiskBlobCache}=await import('../src/v3/disk-cache.mjs'),e=await setup(t);let fail=false,pending,saved;
  const a=await e.add({blobCache:new DiskBlobCache(path.join(e.dir,'retry-preparation')),onPending:async p=>pending=structuredClone(p),onPersist:async s=>saved=s,fetchImpl:async(...args)=>{if(fail)throw new TypeError('Failed to fetch');return fetch(...args)}});
  a.ws.close();await wait(()=>!a.ready);clearTimeout(a.timer);await a.stageFile('自动恢复.png',source(new Uint8Array([7,4,2])));
- fail=true;a.resume();await wait(()=>a.syncStatus?.includes('离线')||a.syncStatus?.includes('网络暂不可用'));assert.equal(a.stopped,false);assert.equal(pending.items.length,1);
+ fail=true;a.resume();await wait(()=>a.ready);await assert.rejects(a.flushPending(),/Failed to fetch/);assert.equal(a.stopped,false);assert.equal(a.ready,true);assert.equal(pending.items.length,1);
  fail=false;await wait(()=>a.ready);await a.flushPending();await a.confirmUploads();assert(content(e.server.doc,'自动恢复.png'));assert.equal(pending.items.length,0);assert(saved);
 });
 
@@ -183,12 +262,12 @@ test('unchanged cached base does not enter the durable upload queue',async t=>{
  const {DiskBlobCache}=await import('../src/v3/disk-cache.mjs');const e=await setup(t);let pending,writes=0;const a=await e.add({blobCache:new DiskBlobCache(path.join(e.dir,'unchanged-cache')),onPending:async v=>{pending=structuredClone(v);writes++},onPersist:async()=>{}}),b=new TextEncoder().encode('same');await a.putFile('synthetic-same.md',source(b),{base:null});const before=writes;await a.stageFile('synthetic-same.md',source(b));assert.equal(a.pending.length,0);assert.equal(writes,before);
 });
 
-test('productive cached preparation exceeding handshake age keeps its socket and drains all retained versions',async t=>{
+test('verified handshake is ready before cached uploads begin and stays ready while the queue drains',async t=>{
  const {DiskBlobCache}=await import('../src/v3/disk-cache.mjs'),e=await setup(t),cache=new DiskBlobCache(path.join(e.dir,'productive-prepare')),items=[];
  for(let i=0;i<29;i++){const ref=await cache.stage(source(new Uint8Array([44,i,1])));items.push({path:'synthetic-prepare/'+i+'.json',...ref,version:crypto.randomUUID(),base:null});}
  let saved;const c=new VaultClientV3({url:'ws://127.0.0.1:'+e.server.port,token,WebSocketImpl:WebSocket,serverId:e.server.serverId,pending:{protocol:3,serverId:e.server.serverId,items},blobCache:cache,onPending:async p=>saved=structuredClone(p),onPersist:async()=>{}});t.after(()=>c.close());
- const upload=c.blobs.upload.bind(c.blobs);let preparations=0,ws;c.blobs.upload=async(...args)=>{if(preparations){c.connectionStartedAt=Date.now()-31000;await c.checkConnection();assert.equal(c.ws,ws,'completed preparation must renew handshake inactivity deadline');}else ws=c.ws;const result=await upload(...args);preparations++;return result;};
- c.connect();await wait(()=>c.ready);assert.equal(preparations,29);assert.equal(c.ws,ws);assert.equal(c.pending.length,29);await c.flushPending();assert.equal(saved.items.length,0);for(const p of items){assert.equal(content(e.server.doc,p.path)?.hash,p.hash);assert.deepEqual(await cache.source(p).read(0,p.size),new Uint8Array([44,Number(p.path.split('/').at(-1).split('.')[0]),1]));}
+ const upload=c.blobs.upload.bind(c.blobs);let preparations=0,ws;c.blobs.upload=async(...args)=>{if(preparations){c.connectionStartedAt=Date.now()-31000;await c.checkConnection();assert.equal(c.ws,ws,'an ongoing bulk upload must not restart a verified connection');}else ws=c.ws;const result=await upload(...args);preparations++;return result;};
+ c.connect();await wait(()=>c.ready);assert.equal(preparations,0);assert.equal(c.pending.length,29);await c.flushPending();assert.equal(preparations,29);assert.equal(c.ws,ws);assert.equal(saved.items.length,0);for(const p of items){assert.equal(content(e.server.doc,p.path)?.hash,p.hash);assert.deepEqual(await cache.source(p).read(0,p.size),new Uint8Array([44,Number(p.path.split('/').at(-1).split('.')[0]),1]));}
 });
 
 test('slow fragmented welcome beyond 30 seconds survives watchdog and offline edit survives interrupted welcome', {timeout:55000},async t=>{

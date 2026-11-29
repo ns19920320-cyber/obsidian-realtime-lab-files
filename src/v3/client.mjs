@@ -9,14 +9,14 @@ import {GENERAL_FILES_CAPABILITY,LARGE_PDF_CAPABILITY,largePdf,fileKind,maxFileS
 import * as Y from 'yjs';
 import {encode} from '../client.mjs';
 import {FILE_REFS_CAPABILITY,MAX_BINARY,MAX_FILE_TEXT,BLOB_RESPONSE_IDENTITY_CAPABILITY} from './limits.mjs';
-import {VaultClient} from '../vault-client.mjs';
+import {VaultClient,handshakeTimeoutClose} from '../vault-client.mjs';
 import {BlobTransfer} from './blob-client.mjs';
 import {put,remove,content,supported} from './model.mjs';
 import {transientTransferFailure} from './retry-policy.mjs';
 import {CONFLICT_CAPABILITY,sameContent} from './conflicts.mjs';
 import {changedPaths} from './sync-progress.mjs';
 export class VaultClientV3 extends VaultClient{
- constructor(options){super({...options,retryPreparation:transientTransferFailure,room:'realtime-lab-v3',expectedProtocol:3,capabilities:[FILE_REFS_CAPABILITY,GENERAL_FILES_CAPABILITY],optionalCapabilities:[PROTECTED_REVIEW_CAPABILITY,METADATA_CAPACITY_CAPABILITY,LARGE_PDF_CAPABILITY,DELTA_HANDSHAKE_CAPABILITY],beforeUpload:async context=>{if(context.isCurrent())this.connectionProgressAt=Date.now();await options.beforeUpload?.(context);if(!context.isCurrent())return;if(this.pending.length){if(!this.blobCache)throw Error('Pending file cache required');for(const p of this.pending){if(!context.isCurrent())return;if(options.canPublishPending&&!options.canPublishPending(p.path)||options.retryDue&&!options.retryDue(p.path))continue;try{await this.putFile(p.path,this.blobCache.source(p),{version:p.version,base:p.base,...(p.recreateAfter?{recreateAfter:p.recreateAfter}:{}),preserveDeleted:true,prepareOnly:this.serverCapabilities?.includes(CONFLICT_CAPABILITY),onProgress:()=>{if(context.isCurrent())this.connectionProgressAt=Date.now();}});if(context.isCurrent())this.connectionProgressAt=Date.now();}catch(e){if(!options.onRetryFailure||/401|403|identity mismatch/i.test(String(e.message||e)))throw e;await options.onRetryFailure(p.path,e);}}}},maxBufferedBytes:MAX_METADATA_WIRE,maxInboxBytes:MAX_METADATA_INBOX});this.blobs=new BlobTransfer({url:options.url.replace(/^ws/,'http'),token:options.token,fetchImpl:options.fetchImpl,onTransfer:options.onTransfer,rangeReads:()=>this.serverCapabilities?.includes(RANGE_CAPABILITY),responseIdentity:()=>this.serverCapabilities?.includes(BLOB_RESPONSE_IDENTITY_CAPABILITY),verifyIdentity:async()=>{if(!this.serverId)throw Error('Verified server identity missing; transfers blocked');if(!this.ready&&!this.metadataVerified)throw Object.assign(Error('Connect verified V3 metadata before transferring blobs'),{code:'METADATA_NOT_READY'});return this.serverId;}});this.blobCache=options.blobCache;this.onPending=options.onPending;this.canPublishPending=options.canPublishPending||(()=>true);this.retryDue=options.retryDue||(()=>true);this.onRetryFailure=options.onRetryFailure;this.onRetrySuccess=options.onRetrySuccess;this.pending=options.pending?.items||[];if(options.pending&&(options.pending.protocol!==3||options.pending.serverId!==this.serverId||!this.serverId))throw Error('Pending uploads require matching verified server identity');if(this.pending.length>6000)throw Error('Pending reference limit');for(const p of this.pending)this.checkPending(p);this.binaryBusy=false;this.binaryAbort=new AbortController();
+ constructor(options){super({...options,retryPreparation:transientTransferFailure,room:'realtime-lab-v3',expectedProtocol:3,capabilities:[FILE_REFS_CAPABILITY,GENERAL_FILES_CAPABILITY],optionalCapabilities:[PROTECTED_REVIEW_CAPABILITY,METADATA_CAPACITY_CAPABILITY,LARGE_PDF_CAPABILITY,DELTA_HANDSHAKE_CAPABILITY],beforeUpload:async context=>{if(context.isCurrent())this.connectionProgressAt=Date.now();await options.beforeUpload?.(context);if(!context.isCurrent()||this.serverCapabilities?.includes(CONFLICT_CAPABILITY))return;if(this.pending.length){if(!this.blobCache)throw Error('Pending file cache required');for(const p of this.pending){if(!context.isCurrent())return;if(options.canPublishPending&&!options.canPublishPending(p.path)||options.retryDue&&!options.retryDue(p.path))continue;try{await this.putFile(p.path,this.blobCache.source(p),{version:p.version,base:p.base,...(p.recreateAfter?{recreateAfter:p.recreateAfter}:{}),preserveDeleted:true,onProgress:()=>{if(context.isCurrent())this.connectionProgressAt=Date.now();}});if(context.isCurrent())this.connectionProgressAt=Date.now();}catch(e){if(!options.onRetryFailure||/401|403|identity mismatch/i.test(String(e.message||e)))throw e;await options.onRetryFailure(p.path,e);}}}},maxBufferedBytes:MAX_METADATA_WIRE,maxInboxBytes:MAX_METADATA_INBOX});this.blobs=new BlobTransfer({url:options.url.replace(/^ws/,'http'),token:options.token,fetchImpl:options.fetchImpl,onTransfer:options.onTransfer,rangeReads:()=>this.serverCapabilities?.includes(RANGE_CAPABILITY),responseIdentity:()=>this.serverCapabilities?.includes(BLOB_RESPONSE_IDENTITY_CAPABILITY),verifyIdentity:async()=>{if(!this.serverId)throw Error('Verified server identity missing; transfers blocked');if(!this.ready&&!this.metadataVerified)throw Object.assign(Error('Connect verified V3 metadata before transferring blobs'),{code:'METADATA_NOT_READY'});return this.serverId;}});this.blobCache=options.blobCache;this.onPending=options.onPending;this.canPublishPending=options.canPublishPending||(()=>true);this.retryDue=options.retryDue||(()=>true);this.onRetryFailure=options.onRetryFailure;this.onRetrySuccess=options.onRetrySuccess;this.pending=options.pending?.items||[];if(options.pending&&(options.pending.protocol!==3||options.pending.serverId!==this.serverId||!this.serverId))throw Error('Pending uploads require matching verified server identity');if(this.pending.length>6000)throw Error('Pending reference limit');for(const p of this.pending)this.checkPending(p);this.binaryBusy=false;this.binaryAbort=new AbortController();
  this.hasHandshakeBaseline=!!options.state;this.connectionTimings=new ConnectionTimings();this.onSyncState=options.onSyncState||(()=>{});this.onOutbox=options.onOutbox;this.localSequence=0;this.localOutbox=new Map();
  const restored=options.outbox??(options.state?['*']:[]);if(!Array.isArray(restored)||restored.length>8192||restored.some(p=>p!=='*'&&!supported(p)))throw Error('Invalid local outbox');
  for(const p of restored)this.localOutbox.set(p,++this.localSequence);
@@ -36,15 +36,27 @@ export class VaultClientV3 extends VaultClient{
   if(this.stopped||[0,1,2].includes(this.ws?.readyState))return;this.connectionTimings.begin();const previous=this.ws;super.connect();
   if(!this.ws||this.ws===previous)return;
   this.connectionPhase='connecting';this.connectionStartedAt=Date.now();this.connectionProgressAt=this.connectionStartedAt;this.terminalCloseCode=undefined;
-  const ws=this.ws,closed=ws.onclose;ws.onclose=e=>{if(this.ws===ws)this.connectionTimings.enter('closed');if(this.ws===ws&&[4400,4401,4403].includes(e.code))this.terminalCloseCode=e.code;closed?.(e);};
+  this.connectionNotice=undefined;
  }
- resume(){
+ onTransportClose(event,close){
+  this.connectionTimings.enter('closed');
+  this.terminalCloseCode=close.terminal?event.code:undefined;
+  this.connectionNotice=close.kind;
+ }
+ resume({handshakeTimeout=false}={}){
   if(this.stopped||this.transportBlocked||this.terminalCloseCode)return false;
   clearTimeout(this.timer);this.timer=undefined;const old=this.ws;
   this.ws=undefined;this.ready=false;this.metadataVerified=false;
   for(const r of this.requests.values()){clearTimeout(r.timer);r.reject(Error('Foreground reconnect; local edits retained'));}this.requests.clear();
   if(old){old.onopen=null;old.onmessage=null;old.onerror=null;old.onclose=null;try{old.close();}catch{}}
-  this.connect();return true;
+  if(handshakeTimeout){
+   const {kind,status}=handshakeTimeoutClose;
+   this.connectionTimings.enter('closed');
+   this.connectionNotice=kind;
+   this.scheduleReconnect();
+   this.onStatus(status);
+  }else this.connect();
+  return true;
  }
  queueConfirmation(){clearTimeout(this.confirmTimer);if(this.ready&&!this.stopped)this.confirmTimer=setTimeout(()=>void this.confirmUploads().catch(()=>{}),250);}
  async confirmUploads(){
@@ -66,7 +78,17 @@ export class VaultClientV3 extends VaultClient{
   // or CLOSING socket even when ready is already false. Successful cached
   // preparation renews inactivity: a large, productive queue is not a dead handshake.
   // Keep durable state intact.
-  if(!this.ready){const timeout=this.ws?.readyState===1&&this.connectionPhase==='metadata'?180000:30000;if(!this.ws||Date.now()-Math.max(this.connectionStartedAt||0,this.connectionProgressAt||0)>=timeout)this.resume();return false;}
+  if(!this.ready){
+   if(this.timer!==undefined){
+    // The desktop heartbeat can outlive a throttled renderer timeout.
+    if(Date.now()>=this.reconnectAt)this.resume();
+    return false;
+   }
+   const timeout=this.ws?.readyState===1&&this.connectionPhase==='metadata'?180000:30000;
+   if(!this.ws)this.resume();
+   else if(Date.now()-Math.max(this.connectionStartedAt||0,this.connectionProgressAt||0)>=timeout)this.resume({handshakeTimeout:true});
+   return false;
+  }
   if(this.healthCheck)return this.healthCheck;
   const ws=this.ws;
   // Liveness must not wait behind a native snapshot write in confirmUploads.
@@ -85,7 +107,74 @@ export class VaultClientV3 extends VaultClient{
  // Offline staging needs an immutable durable cache plus explicit persisted
  // pending manifest. Only refs enter that manifest; never source byte buffers.
  async stageFile(path,source,options){if(this.binaryBusy)throw Error('Binary operation busy');if(!this.serverId||!this.blobCache||!this.onPending)throw Error('Verified identity, durable blob cache and pending persistence required');if(!supported(path)||source.size>maxFileSize(path))throw Error('Unsupported file or per-type size limit');if(this.pending.length>=6000)throw Error('Pending reference limit');this.binaryBusy=true;try{const ref=await this.blobCache.stage(source,{signal:this.binaryAbort.signal,...options}),previous=[...this.pending].reverse().find(p=>p.path===path),item={path,...ref,version:crypto.randomUUID(),...(options?.recreateAfter?{recreateAfter:options.recreateAfter}:{}),base:previous?{kind:fileKind(path),hash:previous.hash,size:previous.size,version:previous.version}:options&&Object.hasOwn(options,'base')?options.base:content(this.doc,path)};if(previous?.hash===ref.hash&&previous?.size===ref.size||!previous&&sameContent(item.base,{kind:fileKind(path),...ref}))return ref;const next=[...this.pending,item];await this.onPending({protocol:3,serverId:this.serverId,items:next});this.pending=next;this.onSyncState();return ref;}finally{this.binaryBusy=false;}}
- async flushPending(options){if(!this.pending.length)return;if(this.binaryBusy)throw Error('Binary operation busy');if(!this.blobCache||!this.onPending)throw Error('Invalid cached upload configuration');if(!this.ready||!this.metadataVerified){const error=Error('Connect before resuming cached uploads');error.code='METADATA_NOT_READY';throw error;}this.binaryBusy=true;const blocked=new Set();let failure;try{for(const p of [...this.pending]){if(blocked.has(p.path)||!this.canPublishPending(p.path)||!this.retryDue(p.path)){blocked.add(p.path);continue;}try{await this.putFile(p.path,this.blobCache.source(p),{...options,version:p.version,base:p.base,...(p.recreateAfter?{recreateAfter:p.recreateAfter}:{}),preserveDeleted:true});await this.request('barrier');this.flushPersist(true);if(!this.persistence.persist||!await this.persistence.wait())throw Error('Save metadata snapshot before removing pending reference');const next=this.pending.filter(x=>x!==p);await this.onPending({protocol:3,serverId:this.serverId,items:next});this.pending=next;await this.onRetrySuccess?.(p.path);this.onSyncState();}catch(e){blocked.add(p.path);failure??=e;if(!this.onRetryFailure)throw e;await this.onRetryFailure(p.path,e);if(!this.ready)break;}}if(failure&&!this.onRetryFailure)throw failure;}finally{this.binaryBusy=false;}}
+ // A version in the local CRDT is a hint only. Ask the authenticated server
+ // to acknowledge the original immutable reference before settling the queue.
+ async confirmKnownPending(p){
+  if(!this.serverCapabilities?.includes(CONFLICT_CAPABILITY))return false;
+  const known=this.doc.getMap('blobVersions').get(p.version);
+  if(!known)return false;
+  if(known.path!==p.path||known.hash!==p.hash||known.size!==p.size)throw Error('Immutable pending version mismatch; local queue retained');
+  let result;
+  try{
+   result=await this.request('publish-file',{
+    path:p.path,version:p.version,ref:{hash:p.hash,size:p.size},base:p.base??null,preserveDeleted:true,
+    ...(p.recreateAfter?{recreateAfter:p.recreateAfter}:{}),
+   });
+  }catch(error){
+   // A restored local snapshot may know a reference that the server has not
+   // stored yet. Use the ordinary cached upload if the server lacks its bytes.
+   if(error.message==='Referenced blob is not durably uploaded')return false;
+   throw error;
+  }
+  if(result!==true&&result?.retainedCurrent!==true)throw Error('Server did not acknowledge pending version');
+  return true;
+ }
+ async flushPending(options){
+  if(!this.pending.length)return;
+  if(this.binaryBusy)throw Error('Binary operation busy');
+  if(!this.blobCache||!this.onPending)throw Error('Invalid cached upload configuration');
+  const transport=this.ws;
+  const checkConnection=()=>{
+   if(this.stopped||this.ws!==transport||transport?.readyState!==1||!this.ready||!this.metadataVerified)
+    throw Object.assign(Error('Connect before resuming cached uploads'),{code:'METADATA_NOT_READY'});
+  };
+  checkConnection();
+  this.binaryBusy=true;
+  const blocked=new Set();
+  try{
+   for(const p of [...this.pending]){
+    if(blocked.has(p.path)||!this.canPublishPending(p.path)||!this.retryDue(p.path)){
+     blocked.add(p.path);
+     continue;
+    }
+    try{
+     checkConnection();
+     if(!await this.confirmKnownPending(p)){
+      checkConnection();
+      await this.putFile(p.path,this.blobCache.source(p),{
+       ...options,version:p.version,base:p.base,preserveDeleted:true,...(p.recreateAfter?{recreateAfter:p.recreateAfter}:{}),
+      });
+     }
+     checkConnection();
+     await this.request('barrier');
+     checkConnection();
+     this.flushPersist(true);
+     if(!this.persistence.persist||!await this.persistence.wait())throw Error('Save metadata snapshot before removing pending reference');
+     checkConnection();
+     const next=this.pending.filter(x=>x!==p);
+     await this.onPending({protocol:3,serverId:this.serverId,items:next});
+     this.pending=next;
+     await this.onRetrySuccess?.(p.path);
+     this.onSyncState();
+    }catch(error){
+     blocked.add(p.path);
+     if(!this.onRetryFailure)throw error;
+     await this.onRetryFailure(p.path,error);
+     if(this.ws!==transport||!this.ready)break;
+    }
+   }
+  }finally{this.binaryBusy=false;}
+ }
 
  close(){clearTimeout(this.confirmTimer);this.doc.off('afterTransaction',this.progressListener);this.binaryAbort.abort();return super.close();}
 }

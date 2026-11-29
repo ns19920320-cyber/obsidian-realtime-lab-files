@@ -6,6 +6,8 @@ import path from 'node:path';
 import {build} from 'esbuild';
 import WebSocket from 'ws';
 import {createVaultServerV3} from '../src/v3/server.mjs';
+import {requestFetch} from '../src/v3/request-fetch.mjs';
+import {CHUNK_BYTES} from '../src/v3/sha256.mjs';
 import {VaultClientV3} from '../src/v3/client.mjs';
 import {put,content,remove} from '../src/v3/model.mjs';
 const mock=`export const Platform={isMacOS:true};export class Plugin {registerEvent(){} registerInterval(id){id.unref?.()} registerDomEvent(target,event,cb){(this.domEvents??={})[event]=cb} addCommand(){} addSettingTab(tab){this.testSettingTab=tab} addStatusBarItem(){return {setText(){}}} async loadData(){return null} async saveData(s){this.saved=structuredClone(s)}} export class TFile{constructor(path,size=0){this.path=path;this.stat={size}}} export const setIcon=(el,name)=>el.setAttribute("data-icon",name); export class MarkdownView{} export class App{} export class Modal{constructor(){this.titleEl={setText:s=>this.title=s};this.modalEl={addClass(){}};this.contentEl={buttons:[],createEl(){return {}}};(globalThis.__labModals??=[]).push(this)} open(){} close(){this.closed=true}} export class Notice{constructor(s){}} export class Setting{constructor(el){this.el=el;this.el.buttons??=[]} setName(){return this} setDesc(){return this} addButton(fn){const b={setButtonText(s){this.text=s;return this},setDisabled(v){this.disabled=v;return this},onClick(fn){this.click=fn;return this}};fn(b);this.el.buttons.push(b);return this}} export class PluginSettingTab{constructor(app){this.app=app}} export const normalizePath=p=>p; export async function requestUrl(o){const r=await fetch(o.url,{method:o.method,headers:o.headers,body:o.body});return {status:r.status,headers:Object.fromEntries(r.headers),arrayBuffer:await r.arrayBuffer()}};`;
@@ -83,6 +85,109 @@ test('Files failed online upload retains durable blob and visible retry path unt
  assert(p.fileFailures.has('队列重试.png'));assert(p.dirtyFiles.has('队列重试.png'));assert.equal(p.settings.pending.items.length,1);assert(p.pendingRows().some(r=>r.path==='队列重试.png'&&r.state==='失败，可重试'));
  fail=false;await p.retryQueue();await p.queue;await wait(()=>content(other.doc,'队列重试.png'));assert.equal(p.settings.pending.items.length,0);assert.equal(p.fileFailures.size,0);assert.equal(p.dirtyFiles.size,0);await p.client.confirmUploads();assert.equal(p.pendingRows().length,0);
 });
+test('40 isolated versions drain automatically after a native write stall, late commit and lost receipt',async t=>{
+ const {p,mem,other,server}=await env(t);
+ await p.start();
+ await wait(()=>p.syncedOnce&&!p.initializing);
+ const client=p.client,socket=client.ws,items=[],bodies=[];
+ for(let i=0;i<40;i++){
+  const body=new Uint8Array(i===31?CHUNK_BYTES+9:24).fill(i+1);
+  const note='synthetic-batch/'+i+'.md';
+  const file={path:note,stat:{size:body.length}};
+  Object.setPrototypeOf(file,fileProto);
+  mem.files.set(note,file);
+  mem.data.set(note,new TextDecoder().decode(body));
+  await client.stageFile(note,bytesSource(body));
+  items.push(client.pending.at(-1));
+  bodies.push(body);
+ }
+ for(let i=0;i<31;i++){
+  const item=items[i];
+  await other.putFile(item.path,bytesSource(bodies[i]),{base:null,version:item.version});
+ }
+ await wait(()=>items.slice(0,31).every(item=>client.doc.getMap('blobVersions').has(item.version)));
+
+ const save=p.saveData.bind(p),failedSaveVersion=items[0].version;
+ let saveFailed=false;
+ p.saveData=async incoming=>{
+  if(!saveFailed&&!incoming.pending?.items.some(item=>item.version===failedSaveVersion)){
+   saveFailed=true;
+   assert(p.settings.pending.items.some(item=>item.version===failedSaveVersion));
+   assert(p.saved.pending.items.some(item=>item.version===failedSaveVersion));
+   throw Error('EBUSY: synthetic receipt save interruption');
+  }
+  await save(incoming);
+ };
+ const stalledHash=items[31].hash,lateReceipt=items[32].version,attempts=[],checks=new Map();
+ let commitLate,nativeStall=false,conflictingRetry=false,receiptLost=false,releaseNative;
+ const request=client.request.bind(client);
+ client.request=async(op,data)=>{
+  const result=await request(op,data);
+  if(op==='publish-file'){
+   checks.set(data.version,(checks.get(data.version)||0)+1);
+   if(data.version===lateReceipt&&!receiptLost){
+    receiptLost=true;
+    throw Error('Request timeout; server receipt not returned');
+   }
+  }
+  return result;
+ };
+ client.blobs.fetch=requestFetch(async({url,method,headers,body})=>{
+  const endpoint=new URL(url);
+  if(!nativeStall&&method==='PUT'&&endpoint.pathname.endsWith(stalledHash)){
+   nativeStall=true;
+   commitLate=()=>fetch(url,{method,headers,body});
+   return new Promise(resolve=>{releaseNative=resolve;});
+  }
+  if(nativeStall&&releaseNative)throw Error('Native bridge unavailable while its write is stuck');
+  if(method==='PUT')attempts.push(endpoint.pathname.split('/').at(-1));
+  const r=await fetch(url,{method,headers,body});
+  return {status:r.status,headers:Object.fromEntries(r.headers),arrayBuffer:await r.arrayBuffer()};
+ },undefined,undefined,3000,80,async(url,options)=>{
+  const endpoint=new URL(url);
+  if(options.method==='PUT'){
+   const hash=endpoint.pathname.split('/').at(-1);
+   attempts.push(hash);
+   if(hash===stalledHash&&endpoint.searchParams.get('offset')==='0'&&!conflictingRetry){
+    const late=await commitLate();
+    assert.equal(late.status,200);
+    await late.arrayBuffer();
+    const retry=await fetch(url,options);
+    assert.equal(retry.status,409);
+    conflictingRetry=true;
+    return retry;
+   }
+  }
+  return fetch(url,options);
+ });
+ t.after(()=>releaseNative?.({status:200,headers:{},arrayBuffer:new ArrayBuffer(0)}));
+
+ p.enqueue(()=>client.flushPending());
+ await wait(()=>receiptLost&&nativeStall&&p.ledger().items.has('upload:'+items[31].path),6000);
+ assert(p.saved.pending.items.some(item=>item.version===items[31].version));
+ assert.equal(client.ws,socket);
+ // Let the plugin's ordinary retry timer recover both versions.
+ await wait(()=>p.settings.pending.items.length===0&&p.pendingRows().length===0,12000);
+ assert.equal(client.ws,socket);
+ assert.equal(p.ledger().items.size,0);
+ assert.equal(conflictingRetry,true);
+ assert.equal(checks.get(lateReceipt),2);
+ assert.equal(saveFailed,true);
+ assert.equal(checks.get(failedSaveVersion),2);
+ assert.deepEqual(new Set(attempts),new Set(items.slice(31).map(item=>item.hash)));
+ for(let i=0;i<items.length;i++){
+  const item=items[i],history=await other.request('history',{path:item.path});
+  assert.equal(content(server.doc,item.path).version,item.version);
+  assert.equal(history.filter(version=>version.version===item.version).length,1);
+  assert.equal(mem.data.get(item.path),new TextDecoder().decode(bodies[i]));
+  const cached=client.blobCache.source(item);
+  for(let offset=0;offset<item.size;offset+=CHUNK_BYTES){
+   const expected=bodies[i].subarray(offset,offset+CHUNK_BYTES);
+   assert.deepEqual(await cached.read(offset,expected.length),expected);
+  }
+ }
+});
+
 test('Files startup honors existing auto-connect choice without resetting content or identity',async t=>{
  const {p,mem,server}=await env(t);p.settings.enabled=false;p.app.workspace.layoutReady();assert.equal(p.client,null);
  p.settings.enabled=true;p.app.workspace.layoutReady();await wait(()=>p.syncedOnce);const id=p.settings.serverId;assert.equal(id,server.serverId);assert.equal(p.settings.enabled,true);

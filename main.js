@@ -9824,7 +9824,7 @@ function pathReviewGroups(items = [], destinations = {}) {
   return groups.map(({ paths, label, ...g }) => g);
 }
 function syncSections(options = {}) {
-  const { connectionPhase, ready = false, connecting = false, error = "", progress, pendingVersions = 0, audit, conflicts = 0, operations = 0, remoteDeletes = 0, holds = 0, queueState = null } = options;
+  const { connectionPhase, connectionNotice, ready = false, connecting = false, error = "", progress, pendingVersions = 0, audit, conflicts = 0, operations = 0, remoteDeletes = 0, holds = 0, queueState = null } = options;
   let transfer = progress?.available ? (ready ? "" : "\u79BB\u7EBF\u53C2\u8003 \xB7 ") + "\u5DF2\u5B8C\u6210 " + progress.completed + "/" + progress.total + " \xB7 \u5269\u4F59 " + progress.remaining + " \xB7 \u91CD\u8BD5 " + progress.retry + " \xB7 \u5F85\u4F20\u7248\u672C " + pendingVersions : "\u91CD\u8FDE\u540E\u6838\u5BF9\u8FDB\u5EA6 \xB7 \u5F85\u4F20\u7248\u672C " + pendingVersions;
   if (queueState) {
     const q = queueState.counts;
@@ -9834,7 +9834,8 @@ function syncSections(options = {}) {
   if (audit) {
     auditText = (audit.enabled ? "\u81EA\u52A8\u6838\u5BF9\u5DF2\u5F00\u542F" : "\u81EA\u52A8\u6838\u5BF9\u672A\u5F00\u542F") + " \xB7 " + (audit.phase === "running" ? "\u6B63\u5728\u6838\u5BF9" : !audit.checkedAt ? "\u5C1A\u65E0\u672C\u8F6E\u7ED3\u679C" : !ready ? "\u4E0A\u6B21\u6838\u5BF9\u7ED3\u679C \xB7 \u79BB\u7EBF\uFF0C\u5F85\u91CD\u8FDE\u590D\u6838" : !audit.current ? "\u4E0A\u6B21\u7ED3\u679C\u5DF2\u8FC7\u671F\uFF0C\u5F85\u91CD\u65B0\u6838\u5BF9" : "\u6700\u8FD1\u6838\u5BF9\uFF1A\u4E00\u81F4 " + audit.counts.equal + " \xB7 \u5DEE\u5F02 " + audit.counts.different + " \xB7 \u672C\u673A\u7F3A\u5931 " + audit.counts.missing + " \xB7 \u672C\u673A\u5F85\u6838\u5BF9 " + audit.counts["local-only"] + " \xB7 \u8865\u6536 " + audit.counts.downloaded + " \xB7 \u8865\u4F20 " + audit.counts.uploaded + " \xB7 \u6682\u7F13 " + audit.counts.refused);
   }
-  return [{ title: "\u8FDE\u63A5", text: ready ? "\u5DF2\u8FDE\u63A5" + (error ? " \xB7 \u6709\u5F02\u5E38\uFF0C\u8BF7\u67E5\u770B\u4E0B\u65B9\u539F\u56E0" : "") : connecting ? connectionPhase === "metadata" ? "\u6B63\u5728\u63A5\u6536\u540C\u6B65\u5143\u6570\u636E \xB7 \u6162\u7F51\u6700\u957F\u7B49\u5F853\u5206\u949F" : connectionPhase === "identity" ? "\u5143\u6570\u636E\u5DF2\u63A5\u6536 \xB7 \u6B63\u5728\u4FDD\u5B58\u8EAB\u4EFD" : connectionPhase === "apply" ? "\u6B63\u5728\u5408\u5E76\u540C\u6B65\u5143\u6570\u636E" : connectionPhase === "prepare" ? "\u5143\u6570\u636E\u5DF2\u63A5\u6536 \xB7 \u6B63\u5728\u6821\u9A8C\u5E76\u51C6\u5907\u8865\u4F20" : "\u6B63\u5728\u8FDE\u63A5\u6216\u91CD\u8FDE" : "\u5DF2\u65AD\u5F00 \xB7 \u8FDB\u5EA6\u9700\u91CD\u65B0\u786E\u8BA4", tone: error ? "error" : ready ? "ok" : "muted" }, { title: "\u6587\u4EF6\u4F20\u8F93", text: transfer, tone: progress?.retry ? "error" : "muted" }, { title: "\u5185\u5BB9\u6838\u5BF9", text: auditText, tone: audit?.current && (audit.counts.different || audit.counts.missing || audit.counts["local-only"] || audit.counts["read-error"]) ? "warning" : "muted" }, { title: "\u5F85\u786E\u8BA4\u4E8B\u9879", text: "\u51B2\u7A81 " + conflicts + " \xB7 \u672C\u673A\u8DEF\u5F84\u64CD\u4F5C " + operations + " \u7EC4 \xB7 \u8FDC\u7AEF\u5220\u9664 " + remoteDeletes + " \u9879 \xB7 \u4E00\u81F4\u6027\u4FDD\u62A4 " + holds + " \u6761", tone: conflicts || operations || remoteDeletes || holds ? "warning" : "muted" }];
+  const notice = { credentials: "\u8BA4\u8BC1\u5931\u8D25 \xB7 \u8BF7\u68C0\u67E5\u540C\u6B65\u4EE4\u724C", "handshake-timeout": "\u63E1\u624B\u8D85\u65F6 \xB7 \u7B49\u5F85\u81EA\u52A8\u91CD\u8BD5", "handshake-unconfirmed": "\u63E1\u624B\u672A\u5B8C\u6210 \xB7 \u7B49\u5F85\u81EA\u52A8\u91CD\u8BD5" }[connectionNotice];
+  return [{ title: "\u8FDE\u63A5", text: !ready && notice ? notice : ready ? "\u5DF2\u8FDE\u63A5" + (error ? " \xB7 \u6709\u5F02\u5E38\uFF0C\u8BF7\u67E5\u770B\u4E0B\u65B9\u539F\u56E0" : "") : connecting ? connectionPhase === "metadata" ? "\u6B63\u5728\u63A5\u6536\u540C\u6B65\u5143\u6570\u636E \xB7 \u6162\u7F51\u6700\u957F\u7B49\u5F853\u5206\u949F" : connectionPhase === "identity" ? "\u5143\u6570\u636E\u5DF2\u63A5\u6536 \xB7 \u6B63\u5728\u4FDD\u5B58\u8EAB\u4EFD" : connectionPhase === "apply" ? "\u6B63\u5728\u5408\u5E76\u540C\u6B65\u5143\u6570\u636E" : connectionPhase === "prepare" ? "\u5143\u6570\u636E\u5DF2\u63A5\u6536 \xB7 \u6B63\u5728\u6821\u9A8C\u5E76\u51C6\u5907\u8865\u4F20" : "\u6B63\u5728\u8FDE\u63A5\u6216\u91CD\u8FDE" : "\u5DF2\u65AD\u5F00 \xB7 \u8FDB\u5EA6\u9700\u91CD\u65B0\u786E\u8BA4", tone: error ? "error" : ready ? "ok" : "muted" }, { title: "\u6587\u4EF6\u4F20\u8F93", text: transfer, tone: progress?.retry ? "error" : "muted" }, { title: "\u5185\u5BB9\u6838\u5BF9", text: auditText, tone: audit?.current && (audit.counts.different || audit.counts.missing || audit.counts["local-only"] || audit.counts["read-error"]) ? "warning" : "muted" }, { title: "\u5F85\u786E\u8BA4\u4E8B\u9879", text: "\u51B2\u7A81 " + conflicts + " \xB7 \u672C\u673A\u8DEF\u5F84\u64CD\u4F5C " + operations + " \u7EC4 \xB7 \u8FDC\u7AEF\u5220\u9664 " + remoteDeletes + " \u9879 \xB7 \u4E00\u81F4\u6027\u4FDD\u62A4 " + holds + " \u6761", tone: conflicts || operations || remoteDeletes || holds ? "warning" : "muted" }];
 }
 
 var TRANSFER_COUNTERS_CAPABILITY = "device-transfer-counters-v1";
@@ -10789,36 +10790,303 @@ var ObsidianBlobCache = class {
   }
 };
 
+async function boundedBytes(r2, limit) {
+  const out = new Uint8Array(limit);
+  let n = 0;
+  if (!r2.body) throw Error("Missing response body");
+  const reader = r2.body.getReader();
+  try {
+    while (true) {
+      const v = await reader.read();
+      if (v.done) break;
+      if (n + v.value.length > limit) {
+        void reader.cancel().catch(() => {
+        });
+        throw Error("Response frame exceeds limit");
+      }
+      out.set(v.value, n);
+      n += v.value.length;
+    }
+    return out.subarray(0, n);
+  } finally {
+    reader.releaseLock();
+  }
+}
+var boundedJson = async (r2) => JSON.parse(new TextDecoder().decode(await boundedBytes(r2, 1024)));
+function checkRef(ref) {
+  if (!ref || !/^[a-f0-9]{64}$/.test(ref.hash) || !Number.isSafeInteger(ref.size) || ref.size < 0 || ref.size > MAX_BLOB_BYTES) throw Error("Invalid blob reference");
+}
+function checkStatus(s, size2) {
+  if (typeof s.complete !== "boolean" || s.size !== size2 || !Number.isSafeInteger(s.offset) || s.offset < 0 || s.offset > size2 || s.complete && s.offset !== size2 || !s.complete && s.offset % CHUNK_BYTES) throw Error("Invalid upload status");
+  return s;
+}
+var BlobTransfer = class {
+  constructor({ url, token, fetchImpl = globalThis.fetch, serverId, onIdentity = async () => {
+  }, verifyIdentity, responseIdentity = () => false, rangeReads = () => false, onTransfer = () => {
+  } }) {
+    Object.assign(this, { url: url.replace(/\/$/, ""), token, fetch: fetchImpl, serverId, onIdentity, verifyIdentity, responseIdentity, rangeReads, onTransfer });
+    this.busy = false;
+    this.transferCount = 0;
+    this.lane = Promise.resolve();
+  }
+  transfer(fn, { signal } = {}) {
+    if (this.transferCount >= 4) return Promise.reject(Error("Transfer busy"));
+    this.transferCount++;
+    const job = this.lane.then(async () => {
+      signal?.throwIfAborted();
+      return fn();
+    }).finally(() => {
+      this.transferCount--;
+    });
+    this.lane = job.catch(() => {
+    });
+    return job;
+  }
+  upload(source, options = {}) {
+    return this.transfer(() => this.uploadExclusive(source, options), options);
+  }
+  downloadBatch(refs, options = {}) {
+    return this.transfer(() => this.downloadBatchExclusive(refs, options), options);
+  }
+  download(ref, sink, options = {}) {
+    return this.transfer(() => this.downloadExclusive(ref, sink, options), options);
+  }
+  async identity(signal) {
+    if (!this.serverId && !this.verifyIdentity) throw Error("Verified metadata identity required");
+    const expected = this.verifyIdentity ? await this.verifyIdentity(signal) : this.serverId;
+    const r2 = await this.fetch(this.url + "/v3/identity", { signal, headers: { Authorization: "Bearer " + this.token } });
+    if (!r2.ok) throw Error("Identity request failed (" + r2.status + ")");
+    const m = await boundedJson(r2);
+    if (m.protocol !== 3 || !m.serverId || m.serverId !== expected || this.serverId && m.serverId !== this.serverId) throw Error("Server identity mismatch before blob transfer");
+    if (!this.serverId) {
+      await this.onIdentity(m.serverId);
+      this.serverId = m.serverId;
+    }
+  }
+  async call(hash, query, options = {}) {
+    if (!/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid blob hash");
+    const r2 = await this.fetch(`${this.url}/v3/blobs/${hash}?${new URLSearchParams(query)}`, { ...options, headers: { Authorization: "Bearer " + this.token, ...options.headers } });
+    if (!r2.ok) throw Error("Blob request failed (" + r2.status + ")");
+    if (this.expectedResponseIdentity && r2.headers.get("X-Realtime-Lab-Server") !== this.expectedResponseIdentity) throw Error("Server identity mismatch in blob response");
+    return r2;
+  }
+  async uploadStatus(hash, size2, signal) {
+    return checkStatus(await boundedJson(await this.call(hash, { status: "1", size: size2 }, { signal })), size2);
+  }
+  async uploadExclusive(source, { signal, onProgress = () => {
+  } } = {}) {
+    if (this.busy) throw Error("Transfer busy");
+    this.busy = true;
+    try {
+      await this.identity(signal);
+      if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > MAX_BLOB_BYTES) throw Error("Blob exceeds 64 MiB or invalid size");
+      const hash = await hashSource(source, signal);
+      let status = await this.uploadStatus(hash, source.size, signal);
+      while (!status.complete) {
+        signal?.throwIfAborted();
+        const offset = status.offset, n = Math.min(CHUNK_BYTES, source.size - offset), bytes = await source.read(offset, n);
+        if (!(bytes instanceof Uint8Array) || bytes.length !== n) throw Error("Source changed");
+        try {
+          const response = await this.call(hash, { size: source.size, offset }, { method: "PUT", body: bytes, signal });
+          status = checkStatus(await boundedJson(response), source.size);
+          if (status.offset !== offset + n) throw Error("Invalid upload acknowledgement");
+          this.onTransfer("upload", n, false);
+        } catch (error) {
+          if (error.message !== "Blob request failed (409)") throw error;
+          status = await this.uploadStatus(hash, source.size, signal);
+          if (status.offset < offset + n) throw error;
+        }
+        onProgress(status.offset);
+      }
+      return { hash, size: source.size };
+    } finally {
+      this.busy = false;
+    }
+  }
+  async downloadBatchExclusive(refs, { signal } = {}) {
+    if (this.busy) throw Error("Transfer busy");
+    this.busy = true;
+    let received = 0, failed = true, attempted = false;
+    try {
+      batchRefs(refs);
+      if (!this.responseIdentity() || !this.verifyIdentity) throw Error("Verified batch capability required");
+      const expected = await this.verifyIdentity(signal);
+      signal?.throwIfAborted();
+      const query = refs.map((r3) => r3.hash + ":" + r3.size).join(",");
+      attempted = true;
+      const r2 = await this.fetch(this.url + "/v3/batch?refs=" + encodeURIComponent(query), { signal, headers: { Authorization: "Bearer " + this.token } });
+      if (!r2.ok) throw Error("Blob request failed (" + r2.status + ")");
+      if (!expected || r2.headers.get("X-Realtime-Lab-Server") !== expected) throw Error("Server identity mismatch in batch response");
+      const bytes = await boundedBytes(r2, BATCH_BYTES);
+      received = bytes.length;
+      const verified = await verifyBatch(refs, bytes, signal);
+      failed = false;
+      return verified;
+    } finally {
+      if (attempted) this.onTransfer("batch", received, failed, failed ? 0 : refs.length);
+      this.busy = false;
+    }
+  }
+  async downloadExclusive(ref, sink, { signal, onProgress = () => {
+  } } = {}) {
+    if (this.busy) throw Error("Transfer busy");
+    this.busy = true;
+    const pending = /* @__PURE__ */ new Map();
+    try {
+      checkRef(ref);
+      const bound2 = this.responseIdentity() && this.verifyIdentity;
+      if (bound2) {
+        this.expectedResponseIdentity = await this.verifyIdentity(signal);
+        if (typeof this.expectedResponseIdentity !== "string" || !this.expectedResponseIdentity) throw Error("Verified metadata identity required");
+      } else await this.identity(signal);
+      const range = !!bound2 && this.rangeReads() && ref.size > CHUNK_BYTES, frameBytes = range ? RANGE_BYTES : CHUNK_BYTES, window2 = range ? 2 : bound2 ? 4 : 2;
+      if (!ref.size) {
+        const s = checkStatus(await boundedJson(await this.call(ref.hash, { status: "1", size: 0 }, { signal })), 0);
+        if (!s.complete) throw Error("Remote blob incomplete");
+      }
+      let offset = await sink.length();
+      if (!Number.isSafeInteger(offset) || offset < 0 || offset > ref.size || offset !== ref.size && offset % CHUNK_BYTES) throw Error("Invalid destination length");
+      let next = offset;
+      const fill = () => {
+        while (pending.size < window2 && next < ref.size) {
+          signal?.throwIfAborted();
+          const p = next;
+          next += frameBytes;
+          pending.set(p, (async () => {
+            let received = 0, failed = true;
+            try {
+              const r2 = await this.call(ref.hash, { offset: p, ...range ? { length: frameBytes } : {} }, { signal }), bytes = await boundedBytes(r2, frameBytes);
+              received = bytes.length;
+              if (bytes.length !== Math.min(frameBytes, ref.size - p)) throw Error("Short download frame");
+              failed = false;
+              return { bytes };
+            } catch (error) {
+              return { error };
+            } finally {
+              this.onTransfer(range ? "range" : "chunk", received, failed);
+            }
+          })());
+        }
+      };
+      fill();
+      while (offset < ref.size) {
+        signal?.throwIfAborted();
+        const result = await pending.get(offset);
+        if (result.error) throw result.error;
+        signal?.throwIfAborted();
+        const start = offset;
+        for (let i = 0; i < result.bytes.length; i += CHUNK_BYTES) {
+          signal?.throwIfAborted();
+          const bytes = result.bytes.subarray(i, i + CHUNK_BYTES);
+          await sink.write(offset, bytes);
+          offset += bytes.length;
+          onProgress(offset);
+        }
+        pending.delete(start);
+        fill();
+      }
+      if (await hashSource({ size: ref.size, read: (p, n) => sink.read(p, n) }, signal) !== ref.hash) throw Error("Downloaded blob hash mismatch; discard partial and retry");
+      await sink.commit?.(ref);
+      return ref;
+    } finally {
+      await Promise.all(pending.values());
+      this.expectedResponseIdentity = void 0;
+      this.busy = false;
+    }
+  }
+};
+
+var blobPath = /\/v3\/blobs\/[a-f0-9]{64}$/;
+async function boundedRequest(request, signal, timeoutMs, message) {
+  let timer, abort;
+  try {
+    return await Promise.race([request, new Promise((_, reject) => {
+      timer = setTimeout(() => reject(Error(message)), timeoutMs);
+      if (signal) {
+        abort = () => reject(signal.reason);
+        signal.addEventListener("abort", abort, { once: true });
+        if (signal.aborted) abort();
+      }
+    })]);
+  } finally {
+    clearTimeout(timer);
+    if (abort) signal.removeEventListener("abort", abort);
+  }
+}
 function requestFetch(requestUrl2, onOperation = (ms, bytes, failed) => {
 }, onStart = () => ((bytes, failed) => {
-}), readTimeoutMs = 3e4) {
+}), readTimeoutMs = 3e4, writeTimeoutMs = 3e4, writeFetch = globalThis.fetch) {
+  let nativeWrite;
   return async (url, options = {}) => {
     const started = Date.now(), done = onStart();
     let bytes = 0, failed = false;
     try {
-      options.signal?.throwIfAborted();
-      const body = options.body;
+      let finish2 = function(r3, limit2) {
+        signal?.throwIfAborted();
+        bytes = r3.arrayBuffer.byteLength;
+        failed = r3.status >= 400;
+        if (bytes > limit2) throw Error("Native response frame exceeds 32 KiB");
+        return new Response(r3.status === 204 ? null : r3.arrayBuffer, { status: r3.status, headers: r3.headers });
+      };
+      var finish = finish2;
+      const { signal, body } = options;
+      signal?.throwIfAborted();
       if (body && (!(body instanceof Uint8Array) || body.length > CHUNK_BYTES)) throw Error("Native request frame exceeds 32 KiB");
-      let readTimer;
-      const native = requestUrl2({ url: String(url), method: options.method || "GET", headers: { ...options.headers, ...body ? { "Content-Type": "application/octet-stream" } : {} }, body: body ? body.slice().buffer : void 0, throw: false });
-      let r2;
-      try {
-        r2 = await ((options.method || "GET") === "GET" ? Promise.race([native, new Promise((_, reject) => {
-          readTimer = setTimeout(() => reject(Error("Network read timeout; cached progress retained")), readTimeoutMs);
-        })]) : native);
-      } finally {
-        clearTimeout(readTimer);
+      const endpoint = new URL(String(url)), method = options.method || "GET", get = method === "GET", blob = blobPath.test(endpoint.pathname);
+      const chunkWrite = method === "PUT" && blob && !!body && /^\d+$/.test(endpoint.searchParams.get("size") || "") && /^\d+$/.test(endpoint.searchParams.get("offset") || "");
+      const headers = { ...options.headers, ...body ? { "Content-Type": "application/octet-stream" } : {} };
+      const timeout = "Network write timeout; cached chunk retained";
+      const uploadRead = get && (endpoint.pathname.endsWith("/v3/identity") || blob && endpoint.searchParams.get("status") === "1");
+      if (nativeWrite && (chunkWrite || nativeWrite.stalled && uploadRead)) {
+        const controller = new AbortController();
+        try {
+          const recover = async () => {
+            const r3 = await writeFetch(String(url), { method, headers, body, signal: controller.signal, credentials: "omit", redirect: "error" });
+            if (!r3.ok) {
+              void r3.body?.cancel().catch(() => {
+              });
+              return { response: new Response(null, { status: r3.status, headers: r3.headers }), size: 0 };
+            }
+            const payload = r3.status === 204 ? null : await boundedBytes(r3, 1024);
+            return { response: new Response(payload, { status: r3.status, headers: r3.headers }), size: payload?.byteLength || 0 };
+          };
+          const { response, size: size2 } = await boundedRequest(
+            recover(),
+            signal,
+            get ? readTimeoutMs : writeTimeoutMs,
+            get ? "Network read timeout; cached progress retained" : timeout
+          );
+          bytes = size2;
+          failed = !response.ok;
+          return response;
+        } catch (error) {
+          controller.abort();
+          throw error;
+        }
       }
-      options.signal?.throwIfAborted();
-      bytes = r2.arrayBuffer.byteLength;
-      if (r2.status >= 400) failed = true;
-      const endpoint = new URL(String(url)), get = (options.method || "GET") === "GET", rangeLength = Number(endpoint.searchParams.get("length")), range = get && /\/v3\/blobs\/[a-f0-9]{64}$/.test(endpoint.pathname) && Number.isSafeInteger(rangeLength) && rangeLength >= CHUNK_BYTES && rangeLength <= RANGE_BYTES && rangeLength % CHUNK_BYTES === 0;
+      const native = requestUrl2({ url: String(url), method, headers, body: body ? body.slice().buffer : void 0, throw: false });
+      if (chunkWrite) {
+        const current = { stalled: false };
+        nativeWrite = current;
+        const release = () => {
+          if (nativeWrite === current) nativeWrite = void 0;
+        };
+        void native.then(release, release);
+        try {
+          return finish2(await boundedRequest(native, signal, writeTimeoutMs, timeout), CHUNK_BYTES);
+        } catch (error) {
+          current.stalled = true;
+          throw error;
+        }
+      }
+      const rangeLength = Number(endpoint.searchParams.get("length"));
+      const range = get && blob && Number.isSafeInteger(rangeLength) && rangeLength >= CHUNK_BYTES && rangeLength <= RANGE_BYTES && rangeLength % CHUNK_BYTES === 0;
       const limit = get && endpoint.pathname.endsWith("/v3/batch") ? BATCH_BYTES : range ? rangeLength : CHUNK_BYTES;
-      if (r2.arrayBuffer.byteLength > limit) throw Error("Native response frame exceeds 32 KiB");
-      return new Response(r2.status === 204 ? null : r2.arrayBuffer, { status: r2.status, headers: r2.headers });
-    } catch (e) {
+      const r2 = get ? await boundedRequest(native, signal, readTimeoutMs, "Network read timeout; cached progress retained") : await native;
+      return finish2(r2, limit);
+    } catch (error) {
       failed = true;
-      throw e;
+      throw error;
     } finally {
       onOperation(Date.now() - started, bytes, failed);
       done?.(bytes, failed);
@@ -10921,7 +11189,7 @@ function documentDigest(doc2) {
   return new Sha256().update(new TextEncoder().encode(JSON.stringify(state))).hex();
 }
 
-function badgeState({ connectionPhase, ready = false, preparing = false, receiving = false, connecting = false, error = false, confirmed = false, uploads = 0, downloads = 0, unknown = false, known = 0, conflicts = 0, protectedCount = 0, localReviewCount = 0, progress, retrying = false, reconnecting = false, pendingVersions = 0, stalled = false, stallReason = "", queueState = null }) {
+function badgeState({ connectionPhase, connectionNotice, ready = false, preparing = false, receiving = false, connecting = false, error = false, confirmed = false, uploads = 0, downloads = 0, unknown = false, known = 0, conflicts = 0, protectedCount = 0, localReviewCount = 0, progress, retrying = false, reconnecting = false, pendingVersions = 0, stalled = false, stallReason = "", queueState = null }) {
   let tone = "offline", icon = "cloud-off", label = "\u79BB\u7EBF", busy = false;
   if (ready && conflicts) {
     tone = "error";
@@ -11008,6 +11276,16 @@ function badgeState({ connectionPhase, ready = false, preparing = false, receivi
     display = "Sync: \u21BB " + label;
     counts += " \xB7 " + (connectionPhase === "metadata" ? "\u6B63\u5728\u63A5\u6536\u540C\u6B65\u5143\u6570\u636E\uFF0C\u6700\u957F\u7B49\u5F853\u5206\u949F" : "\u5143\u6570\u636E\u5DF2\u63A5\u6536\uFF0C\u6B63\u5728\u6821\u9A8C");
   }
+  if (!ready && connectionNotice === "credentials") {
+    tone = "error";
+    icon = "alert-circle";
+    label = "\u8BA4\u8BC1\u5931\u8D25\uFF0C\u8BF7\u68C0\u67E5\u540C\u6B65\u4EE4\u724C";
+    display = "Sync: \u26A0 \u8BA4\u8BC1\u5931\u8D25";
+    busy = false;
+  } else if (!ready && reconnecting && ["handshake-timeout", "handshake-unconfirmed"].includes(connectionNotice)) {
+    label = (connectionNotice === "handshake-timeout" ? "\u63E1\u624B\u8D85\u65F6" : "\u63E1\u624B\u672A\u5B8C\u6210") + "\uFF0C\u7B49\u5F85\u81EA\u52A8\u91CD\u8BD5";
+    display = "Sync: \u21BB \u81EA\u52A8\u91CD\u8BD5";
+  }
   return { tone, icon, label, display, busy, counts, description: (progress?.available ? counts + "\uFF1B\u5F53\u524D\u63A5\u6536\u5E76\u53D1" + progress.active + "\uFF1B\u5F85\u91CD\u8BD5\u4EC5\u7EDF\u8BA1\u6587\u4EF6\u5931\u8D25\uFF0C\u4E0D\u5305\u542B\u8FDE\u63A5\u9519\u8BEF\u6216\u51B2\u7A81\uFF1B" : "\u8FDB\u5EA6\u5C1A\u672A\u6838\u5BF9\uFF1B") + label + "\uFF1B\u5F85\u5904\u7406\u51B2\u7A81" + conflicts + "\uFF1B\u5E93\u5185" + known + "\u4E2A\u8DEF\u5F84\uFF1B\u5F85\u4E0A\u4F20\u6216\u786E\u8BA4" + (unknown ? "\u6570\u91CF\u5F85\u6838\u5BF9" : uploads) + "\uFF1B\u5F53\u524D\u63A5\u6536" + downloads + "\u3002\u70B9\u51FB\u67E5\u770B\u540C\u6B65\u8BE6\u60C5\u3002\u670D\u52A1\u5668\u786E\u8BA4\u4E0D\u7B49\u4E8E\u5176\u4ED6\u8BBE\u5907\u5DF2\u6536\u5230\u3002" };
 }
 var badgeCSS = `
@@ -11039,6 +11317,17 @@ function clientVector(doc2, serverId) {
 
 var NO_PERSIST = (_state) => {
 };
+var handshakeTimeoutClose = Object.freeze({ kind: "handshake-timeout", status: "\u8FDE\u63A5\u63E1\u624B\u8D85\u65F6\uFF0C\u7B49\u5F85\u81EA\u52A8\u91CD\u8BD5", terminal: false });
+function vaultCloseStatus({ code, reason }) {
+  if (code === 4401) {
+    if (reason === "Unauthorized") return { kind: "credentials", status: "\u8BA4\u8BC1\u5931\u8D25\uFF1A\u670D\u52A1\u5668\u62D2\u7EDD\u540C\u6B65\u4EE4\u724C\uFF0C\u8BF7\u68C0\u67E5\u4EE4\u724C\u540E\u91CD\u65B0\u8FDE\u63A5", terminal: true };
+    if (reason === "Authentication timeout") return handshakeTimeoutClose;
+    return { kind: "handshake-unconfirmed", status: "\u63E1\u624B\u672A\u5B8C\u6210\uFF0C\u7B49\u5F85\u81EA\u52A8\u91CD\u8BD5", terminal: false };
+  }
+  if (code === 4400) return { status: reason === "Upgrade PDF support" ? "\u5927 PDF \u540C\u6B65\u9700\u8981\u5347\u7EA7\u5230 alpha.51 \u6216\u4EE5\u4E0A\uFF1B\u672C\u5730\u5185\u5BB9\u4E0E\u961F\u5217\u4FDD\u7559" : "\u66F4\u65B0\u88AB\u62D2\u7EDD\uFF0C\u8BF7\u68C0\u67E5\u5BB9\u91CF\u6216\u8DEF\u5F84", terminal: true };
+  if (code === 4403) return { status: "\u521B\u5EFA\u5931\u8D25\uFF1A\u670D\u52A1\u5668\u5DF2\u6709\u5185\u5BB9\uFF0C\u8BF7\u9009\u62E9\u52A0\u5165", terminal: true };
+  return { status: "\u79BB\u7EBF\uFF0C\u7B49\u5F85\u91CD\u8FDE", terminal: false };
+}
 var VaultClient = class {
   constructor({ url, token, state, mode, room = "realtime-lab-v2", expectedProtocol = void 0, capabilities = [], optionalCapabilities = [], beforeUpload = async () => {
   }, retryPreparation = () => false, persistDelayMs = 0, maxBufferedBytes = 32 * 1024 * 1024, maxInboxBytes = 32 * 1024 * 1024, serverId, onIdentity = (_id, _mode) => {
@@ -11104,8 +11393,19 @@ var VaultClient = class {
       this.send({ type, ...params2, id: id2 });
     });
   }
+  scheduleReconnect() {
+    clearTimeout(this.timer);
+    const delay = Math.min(1e4, 500 * 2 ** this.retry++);
+    this.reconnectAt = Date.now() + delay;
+    this.timer = setTimeout(() => {
+      this.timer = void 0;
+      this.connect();
+    }, delay);
+  }
   connect() {
     if (this.stopped || this.ws?.readyState === 0 || this.ws?.readyState === 1 || this.ws?.readyState === 2) return;
+    clearTimeout(this.timer);
+    this.timer = void 0;
     this.transportBlocked = "";
     this.onStatus("\u8FDE\u63A5\u4E2D");
     const ws = new this.WS(this.url);
@@ -11226,13 +11526,11 @@ var VaultClient = class {
         r2.reject(Error("Disconnected"));
       }
       this.requests.clear();
+      const close = vaultCloseStatus(e);
+      this.onTransportClose?.(e, close);
       if (this.stopped || this.transportBlocked) return;
-      if (e.code === 4401 || e.code === 4400 || e.code === 4403) {
-        this.onStatus(e.code === 4401 ? "\u8BA4\u8BC1\u5931\u8D25" : e.code === 4403 ? "\u521B\u5EFA\u5931\u8D25\uFF1A\u670D\u52A1\u5668\u5DF2\u6709\u5185\u5BB9\uFF0C\u8BF7\u9009\u62E9\u52A0\u5165" : String(e.reason) === "Upgrade PDF support" ? "\u5927 PDF \u540C\u6B65\u9700\u8981\u5347\u7EA7\u5230 alpha.51 \u6216\u4EE5\u4E0A\uFF1B\u672C\u5730\u5185\u5BB9\u4E0E\u961F\u5217\u4FDD\u7559" : "\u66F4\u65B0\u88AB\u62D2\u7EDD\uFF0C\u8BF7\u68C0\u67E5\u5BB9\u91CF\u6216\u8DEF\u5F84");
-        return;
-      }
-      this.onStatus("\u79BB\u7EBF\uFF0C\u7B49\u5F85\u91CD\u8FDE");
-      this.timer = setTimeout(() => this.connect(), Math.min(1e4, 500 * 2 ** this.retry++));
+      if (!close.terminal) this.scheduleReconnect();
+      this.onStatus(close.status);
     };
   }
   close() {
@@ -11250,216 +11548,19 @@ var VaultClient = class {
   }
 };
 
-async function boundedBytes(r2, limit) {
-  const out = new Uint8Array(limit);
-  let n = 0;
-  if (!r2.body) throw Error("Missing response body");
-  const reader = r2.body.getReader();
-  try {
-    while (true) {
-      const v = await reader.read();
-      if (v.done) break;
-      if (n + v.value.length > limit) {
-        await reader.cancel();
-        throw Error("Response frame exceeds limit");
-      }
-      out.set(v.value, n);
-      n += v.value.length;
-    }
-    return out.subarray(0, n);
-  } finally {
-    reader.releaseLock();
-  }
-}
-var boundedJson = async (r2) => JSON.parse(new TextDecoder().decode(await boundedBytes(r2, 1024)));
-function checkRef(ref) {
-  if (!ref || !/^[a-f0-9]{64}$/.test(ref.hash) || !Number.isSafeInteger(ref.size) || ref.size < 0 || ref.size > MAX_BLOB_BYTES) throw Error("Invalid blob reference");
-}
-function checkStatus(s, size2) {
-  if (typeof s.complete !== "boolean" || s.size !== size2 || !Number.isSafeInteger(s.offset) || s.offset < 0 || s.offset > size2 || s.complete && s.offset !== size2 || !s.complete && s.offset % CHUNK_BYTES) throw Error("Invalid upload status");
-  return s;
-}
-var BlobTransfer = class {
-  constructor({ url, token, fetchImpl = globalThis.fetch, serverId, onIdentity = async () => {
-  }, verifyIdentity, responseIdentity = () => false, rangeReads = () => false, onTransfer = () => {
-  } }) {
-    Object.assign(this, { url: url.replace(/\/$/, ""), token, fetch: fetchImpl, serverId, onIdentity, verifyIdentity, responseIdentity, rangeReads, onTransfer });
-    this.busy = false;
-    this.transferCount = 0;
-    this.lane = Promise.resolve();
-  }
-  transfer(fn, { signal } = {}) {
-    if (this.transferCount >= 4) return Promise.reject(Error("Transfer busy"));
-    this.transferCount++;
-    const job = this.lane.then(async () => {
-      signal?.throwIfAborted();
-      return fn();
-    }).finally(() => {
-      this.transferCount--;
-    });
-    this.lane = job.catch(() => {
-    });
-    return job;
-  }
-  upload(source, options = {}) {
-    return this.transfer(() => this.uploadExclusive(source, options), options);
-  }
-  downloadBatch(refs, options = {}) {
-    return this.transfer(() => this.downloadBatchExclusive(refs, options), options);
-  }
-  download(ref, sink, options = {}) {
-    return this.transfer(() => this.downloadExclusive(ref, sink, options), options);
-  }
-  async identity(signal) {
-    if (!this.serverId && !this.verifyIdentity) throw Error("Verified metadata identity required");
-    const expected = this.verifyIdentity ? await this.verifyIdentity(signal) : this.serverId;
-    const r2 = await this.fetch(this.url + "/v3/identity", { signal, headers: { Authorization: "Bearer " + this.token } });
-    if (!r2.ok) throw Error("Identity request failed (" + r2.status + ")");
-    const m = await boundedJson(r2);
-    if (m.protocol !== 3 || !m.serverId || m.serverId !== expected || this.serverId && m.serverId !== this.serverId) throw Error("Server identity mismatch before blob transfer");
-    if (!this.serverId) {
-      await this.onIdentity(m.serverId);
-      this.serverId = m.serverId;
-    }
-  }
-  async call(hash, query, options = {}) {
-    if (!/^[a-f0-9]{64}$/.test(hash)) throw Error("Invalid blob hash");
-    const r2 = await this.fetch(`${this.url}/v3/blobs/${hash}?${new URLSearchParams(query)}`, { ...options, headers: { Authorization: "Bearer " + this.token, ...options.headers } });
-    if (!r2.ok) throw Error("Blob request failed (" + r2.status + ")");
-    if (this.expectedResponseIdentity && r2.headers.get("X-Realtime-Lab-Server") !== this.expectedResponseIdentity) throw Error("Server identity mismatch in blob response");
-    return r2;
-  }
-  async uploadExclusive(source, { signal, onProgress = () => {
-  } } = {}) {
-    if (this.busy) throw Error("Transfer busy");
-    this.busy = true;
-    try {
-      await this.identity(signal);
-      if (!Number.isSafeInteger(source.size) || source.size < 0 || source.size > MAX_BLOB_BYTES) throw Error("Blob exceeds 64 MiB or invalid size");
-      const hash = await hashSource(source, signal);
-      let s = await boundedJson(await this.call(hash, { status: "1", size: source.size }, { signal }));
-      checkStatus(s, source.size);
-      while (!s.complete) {
-        signal?.throwIfAborted();
-        const offset = s.offset, n = Math.min(CHUNK_BYTES, source.size - offset), bytes = await source.read(offset, n);
-        if (!(bytes instanceof Uint8Array) || bytes.length !== n) throw Error("Source changed");
-        s = await boundedJson(await this.call(hash, { size: source.size, offset }, { method: "PUT", body: bytes, signal }));
-        checkStatus(s, source.size);
-        if (s.offset !== offset + n) throw Error("Invalid upload acknowledgement");
-        onProgress(s.offset);
-        this.onTransfer("upload", n, false);
-      }
-      return { hash, size: source.size };
-    } finally {
-      this.busy = false;
-    }
-  }
-  async downloadBatchExclusive(refs, { signal } = {}) {
-    if (this.busy) throw Error("Transfer busy");
-    this.busy = true;
-    let received = 0, failed = true, attempted = false;
-    try {
-      batchRefs(refs);
-      if (!this.responseIdentity() || !this.verifyIdentity) throw Error("Verified batch capability required");
-      const expected = await this.verifyIdentity(signal);
-      signal?.throwIfAborted();
-      const query = refs.map((r3) => r3.hash + ":" + r3.size).join(",");
-      attempted = true;
-      const r2 = await this.fetch(this.url + "/v3/batch?refs=" + encodeURIComponent(query), { signal, headers: { Authorization: "Bearer " + this.token } });
-      if (!r2.ok) throw Error("Blob request failed (" + r2.status + ")");
-      if (!expected || r2.headers.get("X-Realtime-Lab-Server") !== expected) throw Error("Server identity mismatch in batch response");
-      const bytes = await boundedBytes(r2, BATCH_BYTES);
-      received = bytes.length;
-      const verified = await verifyBatch(refs, bytes, signal);
-      failed = false;
-      return verified;
-    } finally {
-      if (attempted) this.onTransfer("batch", received, failed, failed ? 0 : refs.length);
-      this.busy = false;
-    }
-  }
-  async downloadExclusive(ref, sink, { signal, onProgress = () => {
-  } } = {}) {
-    if (this.busy) throw Error("Transfer busy");
-    this.busy = true;
-    const pending = /* @__PURE__ */ new Map();
-    try {
-      checkRef(ref);
-      const bound2 = this.responseIdentity() && this.verifyIdentity;
-      if (bound2) {
-        this.expectedResponseIdentity = await this.verifyIdentity(signal);
-        if (typeof this.expectedResponseIdentity !== "string" || !this.expectedResponseIdentity) throw Error("Verified metadata identity required");
-      } else await this.identity(signal);
-      const range = !!bound2 && this.rangeReads() && ref.size > CHUNK_BYTES, frameBytes = range ? RANGE_BYTES : CHUNK_BYTES, window2 = range ? 2 : bound2 ? 4 : 2;
-      if (!ref.size) {
-        const s = checkStatus(await boundedJson(await this.call(ref.hash, { status: "1", size: 0 }, { signal })), 0);
-        if (!s.complete) throw Error("Remote blob incomplete");
-      }
-      let offset = await sink.length();
-      if (!Number.isSafeInteger(offset) || offset < 0 || offset > ref.size || offset !== ref.size && offset % CHUNK_BYTES) throw Error("Invalid destination length");
-      let next = offset;
-      const fill = () => {
-        while (pending.size < window2 && next < ref.size) {
-          signal?.throwIfAborted();
-          const p = next;
-          next += frameBytes;
-          pending.set(p, (async () => {
-            let received = 0, failed = true;
-            try {
-              const r2 = await this.call(ref.hash, { offset: p, ...range ? { length: frameBytes } : {} }, { signal }), bytes = await boundedBytes(r2, frameBytes);
-              received = bytes.length;
-              if (bytes.length !== Math.min(frameBytes, ref.size - p)) throw Error("Short download frame");
-              failed = false;
-              return { bytes };
-            } catch (error) {
-              return { error };
-            } finally {
-              this.onTransfer(range ? "range" : "chunk", received, failed);
-            }
-          })());
-        }
-      };
-      fill();
-      while (offset < ref.size) {
-        signal?.throwIfAborted();
-        const result = await pending.get(offset);
-        if (result.error) throw result.error;
-        signal?.throwIfAborted();
-        const start = offset;
-        for (let i = 0; i < result.bytes.length; i += CHUNK_BYTES) {
-          signal?.throwIfAborted();
-          const bytes = result.bytes.subarray(i, i + CHUNK_BYTES);
-          await sink.write(offset, bytes);
-          offset += bytes.length;
-          onProgress(offset);
-        }
-        pending.delete(start);
-        fill();
-      }
-      if (await hashSource({ size: ref.size, read: (p, n) => sink.read(p, n) }, signal) !== ref.hash) throw Error("Downloaded blob hash mismatch; discard partial and retry");
-      await sink.commit?.(ref);
-      return ref;
-    } finally {
-      await Promise.all(pending.values());
-      this.expectedResponseIdentity = void 0;
-      this.busy = false;
-    }
-  }
-};
-
 var VaultClientV3 = class extends VaultClient {
   constructor(options) {
     super({ ...options, retryPreparation: transientTransferFailure, room: "realtime-lab-v3", expectedProtocol: 3, capabilities: [FILE_REFS_CAPABILITY, GENERAL_FILES_CAPABILITY], optionalCapabilities: [PROTECTED_REVIEW_CAPABILITY, METADATA_CAPACITY_CAPABILITY, LARGE_PDF_CAPABILITY, DELTA_HANDSHAKE_CAPABILITY], beforeUpload: async (context) => {
       if (context.isCurrent()) this.connectionProgressAt = Date.now();
       await options.beforeUpload?.(context);
-      if (!context.isCurrent()) return;
+      if (!context.isCurrent() || this.serverCapabilities?.includes(CONFLICT_CAPABILITY)) return;
       if (this.pending.length) {
         if (!this.blobCache) throw Error("Pending file cache required");
         for (const p of this.pending) {
           if (!context.isCurrent()) return;
           if (options.canPublishPending && !options.canPublishPending(p.path) || options.retryDue && !options.retryDue(p.path)) continue;
           try {
-            await this.putFile(p.path, this.blobCache.source(p), { version: p.version, base: p.base, ...p.recreateAfter ? { recreateAfter: p.recreateAfter } : {}, preserveDeleted: true, prepareOnly: this.serverCapabilities?.includes(CONFLICT_CAPABILITY), onProgress: () => {
+            await this.putFile(p.path, this.blobCache.source(p), { version: p.version, base: p.base, ...p.recreateAfter ? { recreateAfter: p.recreateAfter } : {}, preserveDeleted: true, onProgress: () => {
               if (context.isCurrent()) this.connectionProgressAt = Date.now();
             } });
             if (context.isCurrent()) this.connectionProgressAt = Date.now();
@@ -11563,14 +11664,14 @@ var VaultClientV3 = class extends VaultClient {
     this.connectionStartedAt = Date.now();
     this.connectionProgressAt = this.connectionStartedAt;
     this.terminalCloseCode = void 0;
-    const ws = this.ws, closed = ws.onclose;
-    ws.onclose = (e) => {
-      if (this.ws === ws) this.connectionTimings.enter("closed");
-      if (this.ws === ws && [4400, 4401, 4403].includes(e.code)) this.terminalCloseCode = e.code;
-      closed?.(e);
-    };
+    this.connectionNotice = void 0;
   }
-  resume() {
+  onTransportClose(event, close) {
+    this.connectionTimings.enter("closed");
+    this.terminalCloseCode = close.terminal ? event.code : void 0;
+    this.connectionNotice = close.kind;
+  }
+  resume({ handshakeTimeout = false } = {}) {
     if (this.stopped || this.transportBlocked || this.terminalCloseCode) return false;
     clearTimeout(this.timer);
     this.timer = void 0;
@@ -11593,7 +11694,13 @@ var VaultClientV3 = class extends VaultClient {
       } catch {
       }
     }
-    this.connect();
+    if (handshakeTimeout) {
+      const { kind, status } = handshakeTimeoutClose;
+      this.connectionTimings.enter("closed");
+      this.connectionNotice = kind;
+      this.scheduleReconnect();
+      this.onStatus(status);
+    } else this.connect();
     return true;
   }
   queueConfirmation() {
@@ -11643,8 +11750,13 @@ var VaultClientV3 = class extends VaultClient {
   async checkConnection() {
     if (this.stopped || this.transportBlocked || this.terminalCloseCode) return false;
     if (!this.ready) {
+      if (this.timer !== void 0) {
+        if (Date.now() >= this.reconnectAt) this.resume();
+        return false;
+      }
       const timeout = this.ws?.readyState === 1 && this.connectionPhase === "metadata" ? 18e4 : 3e4;
-      if (!this.ws || Date.now() - Math.max(this.connectionStartedAt || 0, this.connectionProgressAt || 0) >= timeout) this.resume();
+      if (!this.ws) this.resume();
+      else if (Date.now() - Math.max(this.connectionStartedAt || 0, this.connectionProgressAt || 0) >= timeout) this.resume({ handshakeTimeout: true });
       return false;
     }
     if (this.healthCheck) return this.healthCheck;
@@ -11750,18 +11862,42 @@ var VaultClientV3 = class extends VaultClient {
       this.binaryBusy = false;
     }
   }
+  // A version in the local CRDT is a hint only. Ask the authenticated server
+  // to acknowledge the original immutable reference before settling the queue.
+  async confirmKnownPending(p) {
+    if (!this.serverCapabilities?.includes(CONFLICT_CAPABILITY)) return false;
+    const known = this.doc.getMap("blobVersions").get(p.version);
+    if (!known) return false;
+    if (known.path !== p.path || known.hash !== p.hash || known.size !== p.size) throw Error("Immutable pending version mismatch; local queue retained");
+    let result;
+    try {
+      result = await this.request("publish-file", {
+        path: p.path,
+        version: p.version,
+        ref: { hash: p.hash, size: p.size },
+        base: p.base ?? null,
+        preserveDeleted: true,
+        ...p.recreateAfter ? { recreateAfter: p.recreateAfter } : {}
+      });
+    } catch (error) {
+      if (error.message === "Referenced blob is not durably uploaded") return false;
+      throw error;
+    }
+    if (result !== true && result?.retainedCurrent !== true) throw Error("Server did not acknowledge pending version");
+    return true;
+  }
   async flushPending(options) {
     if (!this.pending.length) return;
     if (this.binaryBusy) throw Error("Binary operation busy");
     if (!this.blobCache || !this.onPending) throw Error("Invalid cached upload configuration");
-    if (!this.ready || !this.metadataVerified) {
-      const error = Error("Connect before resuming cached uploads");
-      error.code = "METADATA_NOT_READY";
-      throw error;
-    }
+    const transport = this.ws;
+    const checkConnection = () => {
+      if (this.stopped || this.ws !== transport || transport?.readyState !== 1 || !this.ready || !this.metadataVerified)
+        throw Object.assign(Error("Connect before resuming cached uploads"), { code: "METADATA_NOT_READY" });
+    };
+    checkConnection();
     this.binaryBusy = true;
     const blocked = /* @__PURE__ */ new Set();
-    let failure;
     try {
       for (const p of [...this.pending]) {
         if (blocked.has(p.path) || !this.canPublishPending(p.path) || !this.retryDue(p.path)) {
@@ -11769,24 +11905,35 @@ var VaultClientV3 = class extends VaultClient {
           continue;
         }
         try {
-          await this.putFile(p.path, this.blobCache.source(p), { ...options, version: p.version, base: p.base, ...p.recreateAfter ? { recreateAfter: p.recreateAfter } : {}, preserveDeleted: true });
+          checkConnection();
+          if (!await this.confirmKnownPending(p)) {
+            checkConnection();
+            await this.putFile(p.path, this.blobCache.source(p), {
+              ...options,
+              version: p.version,
+              base: p.base,
+              preserveDeleted: true,
+              ...p.recreateAfter ? { recreateAfter: p.recreateAfter } : {}
+            });
+          }
+          checkConnection();
           await this.request("barrier");
+          checkConnection();
           this.flushPersist(true);
           if (!this.persistence.persist || !await this.persistence.wait()) throw Error("Save metadata snapshot before removing pending reference");
+          checkConnection();
           const next = this.pending.filter((x) => x !== p);
           await this.onPending({ protocol: 3, serverId: this.serverId, items: next });
           this.pending = next;
           await this.onRetrySuccess?.(p.path);
           this.onSyncState();
-        } catch (e) {
+        } catch (error) {
           blocked.add(p.path);
-          failure ??= e;
-          if (!this.onRetryFailure) throw e;
-          await this.onRetryFailure(p.path, e);
-          if (!this.ready) break;
+          if (!this.onRetryFailure) throw error;
+          await this.onRetryFailure(p.path, error);
+          if (this.ws !== transport || !this.ready) break;
         }
       }
-      if (failure && !this.onRetryFailure) throw failure;
     } finally {
       this.binaryBusy = false;
     }
@@ -12013,6 +12160,7 @@ var RealtimeLab = class extends import_obsidian.Plugin {
   }
   summaryStatus() {
     const c = this.client;
+    if (!c?.ready && c?.connectionNotice) return this.connectionStatus + "\uFF1B\u5F85\u4F20\u7248\u672C\u4FDD\u7559 " + c.pending.length;
     if (!c?.ready && c?.ws?.readyState === 1 && ["metadata", "prepare"].includes(c.connectionPhase)) return this.connectionStatus + "\uFF1B\u5F85\u4F20\u7248\u672C\u4FDD\u7559 " + c.pending.length;
     if (this.pendingRows().length && this.recoveryStatus().stalled) return "\u540C\u6B65\u6682\u672A\u63A8\u8FDB\uFF1A" + stallText(this.recoveryStatus());
     if (!c?.ready) return this.connectionStatus + "\uFF1B\u5F85\u4F20\u6587\u4EF6\u7248\u672C" + (c?.pending.length ?? this.settings.pending?.items?.length ?? 0) + "\uFF1B\u51B2\u7A81" + this.conflicts.length;
@@ -12044,7 +12192,7 @@ var RealtimeLab = class extends import_obsidian.Plugin {
     const c = this.client, rows = this.pendingRows(), progress = this.progressModel();
     e.createEl("p", { text: queueStateText(this.queueView()) });
     const audit = c ? diagnosticDetails(this).audit : void 0;
-    const sections = syncSections({ connectionPhase: c?.ws?.readyState === 1 ? c.connectionPhase : void 0, ready: !!c?.ready, connecting: !!c && !c.stopped && !c.ready, error: (needsPathReview(this.operationError) ? "" : this.operationError) || (needsPathReview(c?.lastError) ? "" : c?.lastError) || this.conflictError, queueState: this.queueView(), progress, pendingVersions: (c?.pending || this.settings.pending?.items || []).length, audit, conflicts: this.conflicts.length, operations: this.settings.pathSafety?.items.length || 0, remoteDeletes: this.settings.remoteDeleteReview?.paths.length || 0, holds: this.settings.consistencyHolds?.length || 0 });
+    const sections = syncSections({ connectionPhase: c?.ws?.readyState === 1 ? c.connectionPhase : void 0, ready: !!c?.ready, connecting: !!c && !c.stopped && !c.ready && !c.terminalCloseCode && !c.transportBlocked, connectionNotice: c?.connectionNotice, error: (needsPathReview(this.operationError) ? "" : this.operationError) || (needsPathReview(c?.lastError) ? "" : c?.lastError) || this.conflictError, queueState: this.queueView(), progress, pendingVersions: (c?.pending || this.settings.pending?.items || []).length, audit, conflicts: this.conflicts.length, operations: this.settings.pathSafety?.items.length || 0, remoteDeletes: this.settings.remoteDeleteReview?.paths.length || 0, holds: this.settings.consistencyHolds?.length || 0 });
     const overview = e.createDiv({ cls: "rl-sync-overview" });
     for (const section of sections) {
       const card = overview.createDiv({ cls: "rl-sync-section" });
@@ -12088,6 +12236,10 @@ var RealtimeLab = class extends import_obsidian.Plugin {
     if (force && now - this.lastWakeAt < 1500) return;
     this.lastForegroundTick = now;
     this.retryAfter = 0;
+    if (c.timer !== void 0) {
+      void c.checkConnection();
+      return;
+    }
     if (force) {
       this.lastWakeAt = now;
       this.setConnectionStatus("\u6062\u590D\u8FDE\u63A5\u4E2D\uFF0C\u4FDD\u7559\u539F\u961F\u5217");
@@ -12565,7 +12717,7 @@ var RealtimeLab = class extends import_obsidian.Plugin {
     for (const i of this.settings.pathSafety?.items || []) for (const p of operationPaths(i.op)) uploads.add(p);
     const unknown = uploads.delete("*");
     const recovery = this.recoveryStatus();
-    return badgeState({ connectionPhase: c?.ws?.readyState === 1 ? c.connectionPhase : void 0, stalled: recovery.stalled, stallReason: recovery.reason, queueState: this.queueView(), progress, pendingVersions: (c?.pending || this.settings.pending?.items || []).length, reconnecting: !!c && !c.ready && !c.stopped && !c.transportBlocked && !c.terminalCloseCode, retrying: !!c?.ready && this.activeFailures().size > 0 && !this.operationError && !this.conflictError && !c.lastError && !c.transportBlocked && (this.recoveryBusy || this.downloadPaths.size > 0) && [...this.activeFailures().values()].every(recoverableSyncFailure), ready: !!c?.ready, connecting: this.connectionStatus.includes("\u8FDE\u63A5\u4E2D"), preparing: !!c?.ready && (!this.syncedOnce || this.initializing || this.receiveAcks.size > 0 || !!this.receiptFlush), receiving: this.reflection.queued || this.downloadPaths.size > 0, error: !!(this.conflictError || !needsPathReview(c?.lastError) && c?.lastError || this.activeFailures().size || !needsPathReview(this.operationError) && this.operationError || c?.transportBlocked || /错误|失败|拒绝|阻止/.test(this.connectionStatus)), confirmed: !!c?.lastConfirmedAt, uploads: uploads.size, downloads: this.downloadPaths.size + (this.settings.remoteDeleteReview?.paths.length || 0), unknown, conflicts: this.conflicts.length, protectedCount: (this.settings.pathSafety?.items.length || 0) + (this.settings.remoteDeleteReview?.paths.length || 0), localReviewCount: Math.max(this.settings.consistencyHolds?.length || 0, c?.ready && diagnosticDetails(this).audit.current ? this.consistencyIssues() : 0), known: c ? Object.keys(entries(c.doc)).length : 0 });
+    return badgeState({ connectionNotice: c?.connectionNotice, connectionPhase: c?.ws?.readyState === 1 ? c.connectionPhase : void 0, stalled: recovery.stalled, stallReason: recovery.reason, queueState: this.queueView(), progress, pendingVersions: (c?.pending || this.settings.pending?.items || []).length, reconnecting: !!c && !c.ready && !c.stopped && !c.transportBlocked && !c.terminalCloseCode, retrying: !!c?.ready && this.activeFailures().size > 0 && !this.operationError && !this.conflictError && !c.lastError && !c.transportBlocked && (this.recoveryBusy || this.downloadPaths.size > 0) && [...this.activeFailures().values()].every(recoverableSyncFailure), ready: !!c?.ready, connecting: this.connectionStatus.includes("\u8FDE\u63A5\u4E2D"), preparing: !!c?.ready && (!this.syncedOnce || this.initializing || this.receiveAcks.size > 0 || !!this.receiptFlush), receiving: this.reflection.queued || this.downloadPaths.size > 0, error: !!(this.conflictError || !needsPathReview(c?.lastError) && c?.lastError || this.activeFailures().size || !needsPathReview(this.operationError) && this.operationError || c?.transportBlocked || /错误|失败|拒绝|阻止/.test(this.connectionStatus)), confirmed: !!c?.lastConfirmedAt, uploads: uploads.size, downloads: this.downloadPaths.size + (this.settings.remoteDeleteReview?.paths.length || 0), unknown, conflicts: this.conflicts.length, protectedCount: (this.settings.pathSafety?.items.length || 0) + (this.settings.remoteDeleteReview?.paths.length || 0), localReviewCount: Math.max(this.settings.consistencyHolds?.length || 0, c?.ready && diagnosticDetails(this).audit.current ? this.consistencyIssues() : 0), known: c ? Object.keys(entries(c.doc)).length : 0 });
   }
   clearOrphanBadges() {
     const owned = new Set([...this.badges.values()].map((b) => b.el.parentElement));
@@ -13066,11 +13218,21 @@ var RealtimeLab = class extends import_obsidian.Plugin {
     await this.reportDiagnostic();
     if (value) void this.runSafeConsistency();
   }
-  async persistConfig() {
+  async persistConfig(pendingChange) {
     if (this.legacyConfig) throw Error("\u65E7\u8BBE\u7F6E\u5C1A\u672A\u5907\u4EFD\uFF1B\u62D2\u7EDD\u8986\u76D6");
-    const snapshot = structuredClone(this.settings);
     this.configWrites = this.configWrites.catch(() => {
-    }).then(() => this.performance.measure("config", () => this.saveData(snapshot)));
+    }).then(async () => {
+      const snapshot = structuredClone(this.settings);
+      if (pendingChange) {
+        snapshot.pending = pendingChange.pending;
+        for (const [path, intent] of pendingChange.completedRecreates) if (this.settings.recreateIntents?.[path] === intent) delete snapshot.recreateIntents?.[path];
+      }
+      await this.performance.measure("config", () => this.saveData(snapshot));
+      if (pendingChange) {
+        this.settings.pending = pendingChange.pending;
+        for (const [path, intent] of pendingChange.completedRecreates) if (this.settings.recreateIntents?.[path] === intent) delete this.settings.recreateIntents?.[path];
+      }
+    });
     await this.configWrites;
   }
   async onload() {
@@ -13425,9 +13587,9 @@ var RealtimeLab = class extends import_obsidian.Plugin {
       this.settings.outbox = outbox;
       await this.persistConfig();
     }, onPending: async (pending) => {
-      this.settings.pending = pending;
-      for (const path of Object.keys(this.settings.recreateIntents || {})) if (!pending.items.some((v) => v.path === path) && this.client && content(this.client.doc, path)) delete this.settings.recreateIntents[path];
-      await this.persistConfig();
+      const paths = new Set(pending.items.map((v) => v.path));
+      const completedRecreates = Object.entries(this.settings.recreateIntents || {}).filter(([path]) => !paths.has(path) && content(c.doc, path));
+      await this.persistConfig({ pending, completedRecreates });
     }, onIdentity: async (id2) => {
       this.settings.serverId = id2;
       this.settings.mode = "join";
